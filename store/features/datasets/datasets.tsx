@@ -43,14 +43,26 @@ export const fetchWorkItem = createAsyncThunk(
 // "my_annotations": my_annotations,
 // "base_annotation_is_ready": base_annotation_is_ready,
 // "my_original_annotation": my_original_annotation,
-export type FileTreeItem = { name: string, url?: string, labels?: FileTreeItem[], items?: FileTreeItem[] }
+export type FileTreeItem = { name: string, url?: string, labels?: FileTreeItem[], items?: FileTreeItem[], type?: string }
+
+export type LabelMappingItem = {
+  display_name: string;
+  annotation_path: string;
+  full_path: string;
+  type_: "review" | "my_annotation";
+}
 
 export interface WorkItem {
-  case: FileTreeItem[];
-  annotation: FileTreeItem[];
+  case: FileTreeItem | null;
+  case_name?: string;
+  annotation: FileTreeItem | null;
+  annotations?: FileTreeItem[];
   type_: "review" | "my_annotation";
   annotation_is_ready: boolean;
-
+  worklist_mode?: "by_label" | "by_case";
+  ready_labels?: number;
+  total_labels?: number;
+  label_mapping?: LabelMappingItem[];
 }
 
 export interface DatasetsState {

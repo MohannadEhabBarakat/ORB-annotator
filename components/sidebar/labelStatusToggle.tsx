@@ -16,6 +16,7 @@ interface LabelStatusToggleProps {
   status: WorkStatus;
   onChange: (status: WorkStatus) => void;
   isLoading?: boolean;
+  label?: string;
 }
 
 const statusOptions: { value: WorkStatus; label: string }[] = [
@@ -28,11 +29,12 @@ export function LabelStatusToggle({
   status,
   onChange,
   isLoading = false,
+  label = "Label Status",
 }: LabelStatusToggleProps) {
   return (
     <div className="flex flex-col gap-1.5 py-2">
       <Label htmlFor="status-toggle" className="text-xs font-medium text-muted-foreground">
-        Label Status
+        {label}
       </Label>
       <Select
         value={status}

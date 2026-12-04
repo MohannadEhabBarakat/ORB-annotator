@@ -37,8 +37,10 @@ export default function DatasetsCases() {
 
     useEffect(() => {
         console.log("File tree updated:", workItem?.case);
-        setFileTree([workItem?.case]);
+        setFileTree(workItem?.case ? [workItem.case] : []);
     }, [workItem]);
+
+    const isBlockedByCase = workItem?.worklist_mode === "by_case" && !workItem.annotation_is_ready;
 
     return (
         <Collapsible
@@ -76,7 +78,13 @@ export default function DatasetsCases() {
             </div>
 
             <CollapsibleContent className="flex  flex-col gap-2 max-h-full">
-                <CollapsibleFilesCasesTree prefix="case" fileTree={fileTree} />
+                {isBlockedByCase ? (
+                    <p className="text-xs text-muted-foreground px-2 py-1">
+                        Case blocked until all assigned labels are ready ({workItem?.ready_labels ?? 0} / {workItem?.total_labels ?? 0} ready).
+                    </p>
+                ) : (
+                    <CollapsibleFilesCasesTree prefix="case" fileTree={fileTree} />
+                )}
             </CollapsibleContent>
         </Collapsible>
 

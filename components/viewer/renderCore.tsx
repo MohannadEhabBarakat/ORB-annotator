@@ -37,6 +37,7 @@ export default function NiiVue({ imageUrl, labelUrl, view, brushColor = "red", b
   const save = useSelector((state: RootState) => state.annotator.save);
   const reset = useSelector((state: RootState) => state.annotator.reset);
   const localLabels = useSelector((state: RootState) => state.labels.localLabels);
+  const workItem = useSelector((state: RootState) => state.datasets.workItem);
   const dispatch = useDispatch();
 
   // useEffect(() => {
@@ -376,9 +377,21 @@ export default function NiiVue({ imageUrl, labelUrl, view, brushColor = "red", b
     }
   }, [imageUrl, labelUrl]);
 
+  const displayedLabelTitle = (() => {
+    if (!labelUrl) return "";
+    const rawPath = labelUrl.split("label?label_path=")[1] || "";
+    if (workItem?.worklist_mode === "by_case") {
+      const match = workItem.label_mapping?.find(
+        (m) => rawPath === m.full_path || rawPath.startsWith(m.full_path + "/")
+      );
+      return match ? match.display_name : "Label";
+    }
+    return rawPath;
+  })();
+
   return (
     <div className="relative inline-block w-full h-full" id="canvas-container">
-      {labelUrl ? labelUrl.split("label?label_path=")[1] : ""}
+      {displayedLabelTitle}
       <canvas ref={canvas}
         className={` w-full h-full`}
         key={imageUrl || "" + labelUrl || ""}

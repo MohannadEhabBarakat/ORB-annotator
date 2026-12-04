@@ -53,8 +53,14 @@ export default function ActiveLabelSurvey() {
     const dispatch = useDispatch();
     const activeLabel = useSelector((state: RootState) => state.annotator.activeLabel);
     const selectedDataset = useSelector((state: RootState) => state.datasets.selectedDataset);
+    const token = useSelector((state: RootState) => state.datasets.token);
+    const workItem = useSelector((state: RootState) => state.datasets.workItem);
     const activeVolume = useSelector((state: RootState) => state.annotator.activeVolume);
     const lastSaved = useSelector((state: RootState) => state.annotator.lastSaved);
+
+    const isByCase = workItem?.worklist_mode === "by_case";
+    const caseName = workItem?.case_name || workItem?.case?.name || "";
+    const isCaseReady = !isByCase || Boolean(workItem?.annotation_is_ready);
 
     useEffect(() => {
         const CDN_SHEETS: { id: string; href: string }[] = [
@@ -107,7 +113,47 @@ export default function ActiveLabelSurvey() {
 
     useEffect(() => {
         let mounted = true;
-        // alert(activeLabel)
+
+        if (isByCase) {
+            if (selectedDataset && token && caseName && isCaseReady) {
+                apiFetch<any>(
+                    `/datasets/${encodeURIComponent(selectedDataset)}/survey_responses?case_name=${encodeURIComponent(caseName)}&token=${encodeURIComponent(token)}`
+                )
+                    .then(response => {
+                        if (mounted) {
+                            setIsSubmitted(!!response);
+                        }
+                    })
+                    .catch(err => {
+                        console.error("Failed to check if case survey is submitted", err);
+                    });
+
+                setIsStatusLoading(true);
+                apiFetch<any>(
+                    `/annotators/case-status?token=${encodeURIComponent(token)}&dataset_name=${encodeURIComponent(selectedDataset)}&case_name=${encodeURIComponent(caseName)}`
+                )
+                    .then(response => {
+                        if (mounted && response?.status) {
+                            setLabelStatus(response.status);
+                            dispatch(setCaseStatus(response.status));
+                        }
+                    })
+                    .catch(err => {
+                        console.error("Failed to fetch case status", err);
+                    })
+                    .finally(() => {
+                        if (mounted) setIsStatusLoading(false);
+                    });
+            } else {
+                setIsSubmitted(false);
+                setLabelStatus("not_started");
+                dispatch(setCaseStatus("not_started"));
+            }
+
+            return () => { mounted = false };
+        }
+
+        // Per-label mode (by_label)
         if (selectedDataset && activeLabel && activeLabel.includes("label?label_path=")) {
             const label_path = activeLabel.split("label?label_path=")[1];
             if (!label_path) return;
@@ -145,7 +191,7 @@ export default function ActiveLabelSurvey() {
         }
 
         return () => { mounted = false };
-    }, [selectedDataset, activeLabel]);
+    }, [selectedDataset, activeLabel, isByCase, token, caseName, isCaseReady]);
 
     const hasSurvey = surveySchema && Object.keys(surveySchema).length > 0;
 
@@ -164,6 +210,32 @@ export default function ActiveLabelSurvey() {
     };
 
     const updateLabelStatus = (newStatus: WorkStatus) => {
+        if (isByCase) {
+            if (!selectedDataset || !token || !caseName || !isCaseReady) return;
+
+            if (newStatus === "done") {
+                dispatch(setStopRecording(true));
+                dispatch(setTriggerSave(true));
+            }
+
+            setLabelStatus(newStatus);
+            dispatch(setCaseStatus(newStatus));
+            apiFetch(`/annotators/case-status`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    token,
+                    case_name: caseName,
+                    status: newStatus,
+                    dataset_name: selectedDataset
+                })
+            })
+                .catch(err => {
+                    console.error("Failed to update case status", err);
+                    alert("Failed to update status: " + err.message);
+                });
+            return;
+        }
+
         if (!activeLabel || !activeLabel.includes("label?label_path=")) return;
         const label_path = activeLabel.split("label?label_path=")[1];
         if (!label_path || !selectedDataset) return;
@@ -192,6 +264,39 @@ export default function ActiveLabelSurvey() {
     };
 
     const handleSubmit = (submission: any, formioInstance?: any) => {
+        if (isByCase) {
+            if (!selectedDataset || !token || !caseName || !isCaseReady) {
+                formioInstance?.emit('submitError', "Case is not ready or missing context");
+                return;
+            }
+
+            const payload = {
+                ...submission,
+                metadata: {
+                    ...(submission?.metadata || {}),
+                    label_mapping: workItem?.label_mapping || [],
+                },
+            };
+
+            apiFetch(
+                `/datasets/${encodeURIComponent(selectedDataset)}/survey_responses?case_name=${encodeURIComponent(caseName)}&token=${encodeURIComponent(token)}`,
+                {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                }
+            )
+                .then(() => {
+                    formioInstance?.emit('submitDone');
+                    setIsSubmitted(true);
+                })
+                .catch(err => {
+                    console.error("Failed to save case survey response", err);
+                    formioInstance?.emit('submitError', err.message);
+                    alert("Failed to save survey response: " + err.message);
+                });
+            return;
+        }
+
         console.log("Survey submitted for active label:", activeLabel, submission);
         if (!selectedDataset || !activeLabel || !activeLabel.includes("label?label_path=")) {
             formioInstance?.emit('submitError', "No active label or dataset");
@@ -217,6 +322,10 @@ export default function ActiveLabelSurvey() {
                 alert("Failed to save survey response: " + err.message);
             });
     };
+
+    const canInteract = isByCase
+        ? Boolean(selectedDataset && token && caseName && isCaseReady)
+        : Boolean(activeLabel && activeVolume);
 
     return (
         <Collapsible
@@ -255,45 +364,54 @@ export default function ActiveLabelSurvey() {
             </div>
 
             <CollapsibleContent className="flex  flex-col gap-2 max-h-full p-2">
-                {activeLabel && activeVolume && (
-                    <div className="flex flex-col">
-                        <LabelStatusToggle
-                            status={labelStatus}
-                            onChange={handleStatusChange}
-                            isLoading={isStatusLoading || labelStatus === "done"}
-                        />
-                        {showSurveyError && (
-                            <p className="text-xs text-red-500 font-medium animate-in fade-in slide-in-from-top-1 duration-300 mt-1">
-                                Please submit the survey before marking as Done.
-                            </p>
-                        )}
-                        {labelStatus === "done" && lastSaved && (
-                            <span className="text-xs text-muted-foreground animate-in fade-in slide-in-from-left-1 duration-300 mt-1">
-                                Last saved: {lastSaved}
-                            </span>
-                        )}
-                    </div>
-                )}
-                {activeLabel && activeVolume && surveySchema && Object.keys(surveySchema).length > 0 ? (
-                    <div style={{ backgroundColor: "white", padding: "10px", borderRadius: "8px" }} className="formio-isolated">
-                        {isSubmitted ? (
-                            <div className="flex flex-col items-center gap-4 py-8">
-                                <div className="text-green-600 font-semibold flex items-center gap-2">
-                                    <span className="text-2xl">✓</span> Survey Submitted
-                                </div>
-                                <Button variant="outline" size="sm" onClick={() => setIsSubmitted(false)}>
-                                    Edit Submission
-                                </Button>
-                            </div>
-                        ) : (
-                            <SurveyFormWidget
-                                surveySchema={surveySchema}
-                                handleSubmit={handleSubmit}
-                            />
-                        )}
+                {isByCase && !isCaseReady ? (
+                    <div className="text-sm text-center p-2 text-muted-foreground">
+                        Case blocked until all assigned labels are ready.
                     </div>
                 ) : (
-                    activeLabel ? <div className="text-sm text-center p-2 text-muted-foreground">No survey available for this dataset.</div> : <div className="text-sm text-center p-2 text-muted-foreground">Select a case & label to view survey.</div>
+                    <>
+                        {canInteract && (
+                            <div className="flex flex-col">
+                                <LabelStatusToggle
+                                    label={isByCase ? "Case Status" : "Label Status"}
+                                    status={labelStatus}
+                                    onChange={handleStatusChange}
+                                    isLoading={isStatusLoading || labelStatus === "done"}
+                                />
+                                {showSurveyError && (
+                                    <p className="text-xs text-red-500 font-medium animate-in fade-in slide-in-from-top-1 duration-300 mt-1">
+                                        Please submit the survey before marking as Done.
+                                    </p>
+                                )}
+                                {labelStatus === "done" && lastSaved && (
+                                    <span className="text-xs text-muted-foreground animate-in fade-in slide-in-from-left-1 duration-300 mt-1">
+                                        Last saved: {lastSaved}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                        {canInteract && surveySchema && Object.keys(surveySchema).length > 0 ? (
+                            <div style={{ backgroundColor: "white", padding: "10px", borderRadius: "8px" }} className="formio-isolated">
+                                {isSubmitted ? (
+                                    <div className="flex flex-col items-center gap-4 py-8">
+                                        <div className="text-green-600 font-semibold flex items-center gap-2">
+                                            <span className="text-2xl">✓</span> Survey Submitted
+                                        </div>
+                                        <Button variant="outline" size="sm" onClick={() => setIsSubmitted(false)}>
+                                            Edit Submission
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <SurveyFormWidget
+                                        surveySchema={surveySchema}
+                                        handleSubmit={handleSubmit}
+                                    />
+                                )}
+                            </div>
+                        ) : (
+                            canInteract ? <div className="text-sm text-center p-2 text-muted-foreground">No survey available for this dataset.</div> : <div className="text-sm text-center p-2 text-muted-foreground">Select a case & label to view survey.</div>
+                        )}
+                    </>
                 )}
             </CollapsibleContent>
 

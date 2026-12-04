@@ -9,7 +9,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
-import { selectDataset, setToken, fetchDatasets, fetchWorklistSize } from '@/store/features/datasets/datasets'
+import { selectDataset, setToken, fetchDatasets, fetchWorklistSize, fetchWorkItem } from '@/store/features/datasets/datasets'
 
 import { useEffect } from "react"
 import { clearLocalLabels } from "@/store/features/tools/labels"
@@ -45,7 +45,12 @@ export function DatasetsLoader() {
         dispatch(setActiveLabel(""))
         dispatch(setActiveVolume(""))
         dispatch(clearLocalLabels())
-        dispatch(fetchWorklistSize({ token, selectedDataset })).unwrap().then(() => {
+        dispatch(fetchWorklistSize({ token, selectedDataset })).unwrap().then((size) => {
+            if (size > 0) {
+                dispatch(fetchWorkItem({ token, dataset_name: selectedDataset, idx: 0 }))
+            }
+            setLoading(false)
+        }).catch(() => {
             setLoading(false)
         })
     }

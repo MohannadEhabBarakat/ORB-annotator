@@ -11,7 +11,7 @@ import { getLabels, setOpacity, setSelectedLabel } from "@/store/features/tools/
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { setDownloadLabel, setReset, setSave, setTriggerSave, setLastSaved } from "@/store/features/annotator/annotator";
-import { uploadMaskToBackend, getNiivueMaskBlob } from "@/components/viewer/save";
+import { uploadMaskToBackend, uploadMaskBlobToBackend, getNiivueMaskBlob } from "@/components/viewer/save";
 import { apiFetch } from "@/store/api";
 
 export default function Tools() {
@@ -20,6 +20,8 @@ export default function Tools() {
   const defaultToolSize = useSelector((state: RootState) => state.tool.size);
   const nvRef = useSelector((state: RootState) => state.annotator.nvRef);
   const datasetName = useSelector((state: RootState) => state.datasets.selectedDataset);
+  const workItem = useSelector((state: RootState) => state.datasets.workItem);
+  const localLabels = useSelector((state: RootState) => state.labels.localLabels);
   const labelUrl = useSelector((state: RootState) => state.annotator.activeLabel);
   const [toolActive, setToolActive] = useState("cursor");
   const [toolSize, setToolSize] = useState(defaultToolSize || 30);
@@ -55,26 +57,49 @@ export default function Tools() {
     }
   };
   const saveAll = async () => {
-    if (!nvRef || !labelUrl || !datasetName) return;
-    
+    if (!datasetName) return;
+    const isByCase = workItem?.worklist_mode === "by_case";
+    if (!isByCase && (!nvRef || !labelUrl)) return;
+
     setIsSaving(true);
-    
+
     // Give React time to render the spinner before blocking the thread
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await uploadMaskToBackend(nvRef, labelUrl, datasetName, undefined);
+    if (nvRef && labelUrl) {
+      await uploadMaskToBackend(nvRef, labelUrl, datasetName, undefined);
 
-    // Update localStorage with the freshly-saved mask so the cache stays in sync
-    try {
-      const blob = await getNiivueMaskBlob(nvRef as any, 'segmentation.nii.gz');
-      const reader = new FileReader();
-      reader.readAsDataURL(blob);
-      reader.onloadend = () => {
-        const base64data = reader.result as string;
-        localStorage.setItem(labelUrl, base64data);
-      };
-    } catch (e) {
-      console.error("Failed to update localStorage after save:", e);
+      // Update localStorage with the freshly-saved mask so the cache stays in sync
+      try {
+        const blob = await getNiivueMaskBlob(nvRef as any, 'segmentation.nii.gz');
+        const reader = new FileReader();
+        reader.readAsDataURL(blob);
+        reader.onloadend = () => {
+          const base64data = reader.result as string;
+          localStorage.setItem(labelUrl, base64data);
+        };
+      } catch (e) {
+        console.error("Failed to update localStorage after save:", e);
+      }
+    }
+
+    // In by_case mode, also upload any other modified labels cached in localLabels for this case
+    if (isByCase && workItem?.label_mapping?.length) {
+      for (const cached of localLabels) {
+        if (!cached?.name || cached.name === labelUrl || !cached.mask) continue;
+        const cachedPath = cached.name.split("label?label_path=")[1] || "";
+        const belongsToCurrentCase = workItem.label_mapping.some(
+          (m) => cachedPath === m.full_path || cachedPath.startsWith(m.full_path + "/")
+        );
+        if (!belongsToCurrentCase) continue;
+        try {
+          const res = await fetch(cached.mask);
+          const blob = await res.blob();
+          await uploadMaskBlobToBackend(blob, cached.name, datasetName, undefined);
+        } catch (e) {
+          console.error("Failed to upload cached label for case:", cached.name, e);
+        }
+      }
     }
 
     dispatch(setSave(true));

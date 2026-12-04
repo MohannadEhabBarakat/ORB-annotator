@@ -1,28 +1,35 @@
 import { Niivue } from "@niivue/niivue";
 import { apiFetchMultipart } from "@/store/api";
 
-export const uploadMaskToBackend = async (nvRef: React.RefObject<Niivue | null>, labelUrl: string, datasetName: string, status?: string) => {
-    const nv = nvRef;
-    if (!nv) return;
-
+export const uploadMaskBlobToBackend = async (maskBlob: Blob, labelUrl: string, datasetName: string, status?: string) => {
     try {
         console.log("labelUrl", labelUrl);
         const label_path = labelUrl.split("label?label_path=")[1];
 
-        // 1. Get the compressed mask as a Blob (using the interceptor below)
-        // @ts-ignore
-        const maskBlob = await getNiivueMaskBlob(nv, 'segmentation.nii.gz');
-
-        // 2. Prepare the FormData for your backend
         const formData = new FormData();
         formData.append('file', maskBlob, 'segmentation.nii.gz');
         if (label_path) formData.append('label_path', label_path);
         if (datasetName) formData.append('dataset_name', datasetName);
         if (status) formData.append('status', status);
 
-        // 3. Send it off!
         const responseData = await apiFetchMultipart('/annotations/upload_mask', formData);
         console.log('Mask successfully uploaded!', responseData);
+    } catch (error) {
+        console.error('Error uploading mask blob:', error);
+    }
+};
+
+export const uploadMaskToBackend = async (nvRef: React.RefObject<Niivue | null>, labelUrl: string, datasetName: string, status?: string) => {
+    const nv = nvRef;
+    if (!nv) return;
+
+    try {
+        // 1. Get the compressed mask as a Blob (using the interceptor below)
+        // @ts-ignore
+        const maskBlob = await getNiivueMaskBlob(nv, 'segmentation.nii.gz');
+
+        // 2. Upload to backend
+        await uploadMaskBlobToBackend(maskBlob, labelUrl, datasetName, status);
 
     } catch (error) {
         console.error('Error extracting or uploading mask:', error);

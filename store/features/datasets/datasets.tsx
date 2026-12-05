@@ -47,6 +47,7 @@ export type FileTreeItem = { name: string, url?: string, labels?: FileTreeItem[]
 
 export type LabelMappingItem = {
   display_name: string;
+  source_token?: string | null;
   annotation_path: string;
   full_path: string;
   type_: "review" | "my_annotation";

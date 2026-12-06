@@ -14,8 +14,6 @@ export default function Datasets() {
     const [uploadOpen, setUploadOpen] = useState(false);
     const fileTree = useSelector((state: RootState) => state.cases.fileTree);
     const dispatch = useDispatch();
-    const activeLabel = useSelector((state: RootState) => state.annotator.activeLabel);
-    const label_path = activeLabel?.split("label?label_path=")[1];
 
 
     return (

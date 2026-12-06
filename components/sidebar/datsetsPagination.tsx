@@ -72,7 +72,7 @@ export default function DatasetsPagination() {
             setPages([currentPage - 2, currentPage - 1, currentPage])
         }
         // @ts-ignore
-        if (token && dataset_name) dispatch(fetchWorkItem({ token, dataset_name, idx: currentPage - 1 }))
+        if (token && dataset_name && worklistSize > 0) dispatch(fetchWorkItem({ token, dataset_name, idx: currentPage - 1 }))
     }, [currentPage, worklistSize])
 
     const handleTooltipClick = () => {

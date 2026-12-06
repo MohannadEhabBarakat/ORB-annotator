@@ -58,12 +58,17 @@ export function DatasetsLoader() {
 
     return (
         <div className=" flex flex-col gap-2 ">
-            <Combobox items={datasets} onInputValueChange={(e) => setSelectedDataset(e)} disabled={status === "loading"}>
+            <Combobox
+                items={datasets}
+                inputValue={selectedDataset}
+                onInputValueChange={(e) => setSelectedDataset(e)}
+                disabled={status === "loading"}
+            >
                 <ComboboxInput placeholder={
                     status === "loading" ? "Loading..." :
                         status === "failed" ? "Error" :
                             "Select a study"
-                } value={selectedDataset} showClear />
+                } showClear />
                 <ComboboxContent >
                     <ComboboxEmpty>No items found.</ComboboxEmpty>
                     <ComboboxList >

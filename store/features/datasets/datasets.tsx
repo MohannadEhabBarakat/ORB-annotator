@@ -18,8 +18,8 @@ export const fetchDatasets = createAsyncThunk(
 
 export const fetchWorklistSize = createAsyncThunk(
   'datasets/fetchWorklistSize',
-  async ({ token, selectedDataset }: { token: string, selectedDataset: string }) => {
-    const response = await apiFetch<any[]>('/annotators/token/' + token + '/worklist-size?dataset_name=' + selectedDataset);
+  async ({ token, selectedDataset }: { token: string, selectedDataset: string, initialPage?: number }) => {
+    const response = await apiFetch<any>('/annotators/token/' + encodeURIComponent(token) + '/worklist-size?dataset_name=' + encodeURIComponent(selectedDataset));
     const worklist_size = response;
 
     if (typeof worklist_size === 'number') {
@@ -32,7 +32,7 @@ export const fetchWorklistSize = createAsyncThunk(
 export const fetchWorkItem = createAsyncThunk(
   'datasets/fetchWorkItem',
   async ({ token, dataset_name, idx }: { token: string, dataset_name: string, idx: number }) => {
-    const response = await apiFetch<any[]>('/annotators/token/' + token + '/workitem?dataset_name=' + dataset_name + '&idx=' + idx);
+    const response = await apiFetch<any>('/annotators/token/' + encodeURIComponent(token) + '/workitem?dataset_name=' + encodeURIComponent(dataset_name) + '&idx=' + idx);
     console.log("fetchWorkItem", response)
     return response;
   }
@@ -70,6 +70,8 @@ export interface DatasetsState {
   datasets: string[],
   selectedDataset: string,
   token: string,
+  loadedDataset: string,
+  loadedToken: string,
   status: 'idle' | 'loading' | 'succeeded' | 'failed';
   worklist_status: 'idle' | 'loading' | 'succeeded' | 'failed';
   workItemStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -84,6 +86,8 @@ const initialState: DatasetsState = {
   datasets: [],
   selectedDataset: "",
   token: "",
+  loadedDataset: "",
+  loadedToken: "",
   status: 'idle',
   worklist_status: 'idle',
   error: null,
@@ -128,8 +132,15 @@ export const datasetsSlice = createSlice({
       })
       .addCase(fetchWorklistSize.fulfilled, (state, action) => {
         state.worklist_status = 'succeeded';
-        state.worklist_size = action.payload || 0;
-        state.currentPage = 1;
+        const size = action.payload || 0;
+        state.worklist_size = size;
+        const requestedPage = action.meta.arg.initialPage ?? 1;
+        state.currentPage = size > 0 ? Math.min(Math.max(requestedPage, 1), size) : 1;
+        if (size === 0) {
+          state.workItem = null;
+          state.loadedDataset = "";
+          state.loadedToken = "";
+        }
       })
       .addCase(fetchWorklistSize.rejected, (state, action) => {
         state.worklist_status = 'failed';
@@ -142,6 +153,8 @@ export const datasetsSlice = createSlice({
         state.workItemStatus = 'succeeded';
         // @ts-ignore
         state.workItem = action.payload;
+        state.loadedDataset = action.meta.arg.dataset_name;
+        state.loadedToken = action.meta.arg.token;
       })
       .addCase(fetchWorkItem.rejected, (state, action) => {
         state.workItemStatus = 'failed';
